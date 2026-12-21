@@ -82,10 +82,10 @@
     \renewcommand{\arraystretch}{1.5}
     \begin{tabularx}{\linewidth}{@{}L{3.6cm}Y@{}}
 	\toprule
-    \textbf{Estudiante:} & \guia{Macias Vasquez Cesar Abrahan} \\
-    \textbf{Cédula:} & \guia{1250503305} \\
+    \textbf{Estudiante:} & Macias Vasquez Cesar Abrahan \\
+    \textbf{Cédula:} & 1250503305 \\
     \textbf{Paralelo:} & B \\
-    \textbf{Fecha:} & \guia{21/12/2026} \\
+    \textbf{Fecha:} & 21/12/2026 \\
     \textbf{Docente:} & Gleiston Cicerón Guerrero Ulloa \\
     \bottomrule
     \end{tabularx}
@@ -129,11 +129,11 @@
 		\toprule
         \textbf{Criterio del caso} & \textbf{Monolito modular} & \textbf{SOA (servicios)} & \textbf{Microservicios síncronos} & \textbf{Microservicios con cola de mensajes} \\
         \midrule
-        Portal saturado que bloquea el envío de lecturas & No cambia: mismo proceso y BD que lecturas del 1 al 5. & Resuelve Parcial: aísla portal, pero el bus se satura. & No cambia: si el núcleo cae, las lecturas frenan. & Resuelve: absorbe picos de 18,000 Lectura/dia y consultas. \\
-        Pasarela de pagos que tarda hasta 25 s & No cambia: hilos ocupados siguen frenando plantillas. & Resuelve Parcial: separa cobro, pero el ESB añade espera. & Empeora: cadenas síncronas acumulan timeouts de 25 s. & Resuelve: cobro en worker vía cola sin trabar plantillas. \\
+        Portal saturado que bloquea el envío de lecturas & No cambia: mismo proceso y BD que lecturas del 1 al 5. & Resuelve Parcial: aísla portal, pero el bus se satura. & No cambia: si el núcleo cae, las lecturas frenan. & Resuelve: absorbe picos de 18 000 lecturas/día y consultas. \\
+        Pasarela de pagos que tarda hasta 25 s & No cambia: hilos ocupados siguen frenando planillas. & Resuelve Parcial: separa cobro, pero el ESB añade espera. & Empeora: cadenas síncronas acumulan timeouts de 25 s. & Resuelve: cobro en worker vía cola sin trabar planillas. \\
         Pérdida de señal de 15 a 60 min & No cambia: sin cola local se pierden lotes en cortes. & No cambia: depende de enlace vivo con el servicio central. & No cambia: llamadas directas fallan en cortes de 60 min. & Resuelve: en cola y reintenta al volver la señal. \\
         Actualizar sin detener el sistema & Empeora: bajar el bloque corta 1h y pierde 1 día & Resuelve parcial: despliegues por servicio, riesgo en ESB.  & Resuelve: actualiza módulos aislados sin tumbar todo. & Resuelve: despliegues progresivos sin cortar el flujo. \\
-        Equipo de 3 desarrolladores & Resuelve: 1 repo y stack Java conocido para 3 devs. & Empeora: contratos y ESB cargan demasiado a 3 devs. & Empeora: red, trazas y releases superan a 3 devs. & Empeora: colas, reintentos y bróker suban la carga. \\
+        Equipo de 3 desarrolladores & Resuelve: 1 repo y stack Java conocido para 3 devs. & Empeora: contratos y ESB cargan demasiado a 3 devs. & Empeora: red, trazas y releases superan a 3 devs. & Empeora: colas, reintentos y bróker suben la carga. \\
         Costo de operación con 3 servidores & Resuelve: entra en 3 nodos con BD y respaldo. & No cambia: el bus suele exigir memoria o nodos extra. & Empeora: réplicas y balanceo exprimen los 3 nodos. & Resuelve parcial: 3 nodos alcanzan compactando el bróker.\\
         \bottomrule
         \end{tabularx}
@@ -197,7 +197,7 @@
         \textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\
         \midrule
         Registro de lecturas & Separada & Entra por la cola RabbitMQ hacia el núcleo Java; así las 18,000 lecturas diarias y los reintentos tras cortes de 15 a 60 min no se bloquean. \\
-        Cálculo de planillas & Junta & Queda dentro del núcleo Java junto a la gestión de deuda, porque lee directo las lecturas consolidadas en PostgreSQL y evita mas servicios para 3 devs. \\
+        Cálculo de planillas & Junta & Queda dentro del núcleo Java junto a la gestión de deuda, porque lee directo las lecturas consolidadas en PostgreSQL y evita más servicios para 3 devs. \\
         Cobro en línea & Separada & Sale a un worker asíncrono vía RabbitMQ para que los 25 s de la pasarela externa no congelen el portal ni frenen el cálculo de planillas. \\
         Notificaciones por SMS & Separada & Queda en un worker asíncrono consumiendo de la cola; si el proveedor de SMS cae o tarda, no afecta ni al cobro ni al núcleo. \\
         Portal ciudadano & Separada & Corre en su propia capa web con caché de consultas para absorber los miles de accesos del 1 al 5 sin tumbar el envío de lecturas.  \\
@@ -228,7 +228,7 @@
 
     \begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
         \textbf{Para las interacciones asíncronas elijo:} Cola de mensajes (RabbitMQ).\\
-        \textbf{Justificación:} En AguaClara las interacciones asíncronas son tareas puntuales con pocos consumidores: el núcleo Java para ingesta de lecturas y actualización de deuda, más dos workers para cobros y SMS. Cuando se confirma un pago, basta un \textit{exchange} (por ejemplo, \textit{fanout} o \textit{topic}) que enrute el mensaje a dos colas independientes —una para el worker de SMS y otra para el núcleo— sin necesidad de un registro de eventos. No hace falta releer eventos pasados desde un log como en Kafka porque el historial y la auditoría quedan en PostgreSQL, y el orden estricto global no es crítico (basta con controlar fechas y duplicados por medidor). Además, con 3 desarrolladores y 3 servidores, operar RabbitMQ consume menos memoria y tiempo de mantenimiento que un clúster de Kafka.
+        \textbf{Justificación:} En AguaClara las tareas asíncronas tienen pocos consumidores (el núcleo Java para lecturas y deuda, y los workers para cobros y SMS). Cuando se confirma un pago, basta usar un \textit{exchange} en RabbitMQ que mande el aviso a dos colas: una para el SMS y otra para actualizar la deuda. No necesitamos volver a leer eventos pasados como en Kafka, porque el historial queda guardado en PostgreSQL, y el orden global exacto no es obligatorio si controlamos fechas y duplicados por medidor. Además, con 3 desarrolladores y 3 servidores, mantener RabbitMQ es mucho más sencillo y liviano que administrar un clúster de Kafka.
     \end{respuesta}
 
 % ---------------- Inciso d ----------------
@@ -237,24 +237,24 @@
     \begin{respuesta}[d.1 -- Contenedores y su ubicación]
         \renewcommand{\arraystretch}{1.6}
         \begin{tabularx}{\linewidth}{@{}L{3.4cm}L{1.9cm}L{2.2cm}L{2.0cm}Y@{}}
-		\toprule
+        \toprule
         \textbf{Contenedor (servicio)} & \textbf{Servidor} & \textbf{Red(es)} & \textbf{Volumen} & \textbf{Por qué ahí} \\
         \midrule
-        \guia{...} & \guia{S1/S2/S3} & \guia{...} & \guia{sí/no} & \guia{...} \\
-        \guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        \guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        \guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+        \texttt{portal-web} (con caché) & S1 & LAN interna & no & Aísla el portal ciudadano en S1 para que las miles de consultas del 1 al 5 no frenen a las tabletas. Se comunica por LAN hacia S2 (REST y cola de pagos). \\
+        \texttt{rabbitmq} (bróker) & S2 & \texttt{red-s2}, LAN interna & sí (\texttt{mq\_data}) & Recibe las 18\,000 lecturas/día y las solicitudes de cobro. El volumen guarda las colas en disco si el contenedor se reinicia. \\
+        \texttt{core-java} (planillas y deuda) & S2 & \texttt{red-s2}, LAN interna & no & Consume lecturas desde RabbitMQ en S2, calcula planillas y se conecta por LAN a PostgreSQL en S3. \\
+        \texttt{workers} (cobros y SMS) & S2 & \texttt{red-s2}, salida Internet & no & Procesa en segundo plano la pasarela de 25 s y los SMS (por HTTPS a Internet) sin bloquear al núcleo ni al portal. \\
+        \texttt{postgres} (BD principal) & S3 & LAN interna & sí (\texttt{pg\_data}) & Deja disco y memoria solo para la base de datos en S3. El volumen evita perder registros al recrear el contenedor. \\
         \bottomrule
         \end{tabularx}
         \renewcommand{\arraystretch}{1}
-        \guia{Agregue las filas que necesite.}
     \end{respuesta}
 
     \begin{respuesta}[d.2 -- Justificación]
-        \textbf{Cómo evito que el portal afecte al envío de lecturas:} \guia{...}
+        \textbf{Cómo evito que el portal afecte al envío de lecturas:} Cada servidor corre su propio Docker Compose. El portal y su caché quedan solos en S1, mientras que las 12 tabletas mandan sus lecturas a RabbitMQ en S2. Así, cuando del 1 al 5 llegan miles de consultas al portal, la carga se queda en S1 (y gran parte la responde la caché) sin quitarle recursos a S2 para recibir las 18\,000 lecturas diarias.
         \vspace{0.8cm}
 
-        \textbf{Cómo actualizo un servicio sin perder datos:} \guia{...}
+        \textbf{Cómo actualizo un servicio sin perder datos:} Los datos importantes no viven dentro de los contenedores, sino en volúmenes persistentes (\texttt{pg\_data} en S3 y \texttt{mq\_data} en S2), así que reconstruir un servicio no borra nada. Si actualizo \texttt{core-java} en S2, RabbitMQ guarda en disco las lecturas que lleguen durante esos segundos de reinicio; en cuanto a las consultas REST del portal, podría haber un microcorte breve si solo hay una instancia del núcleo, pero la caché en S1 ayuda a cubrirlo sin tener que apagar todo el sistema 1 hora como antes.
         \vspace{0.8cm}
     \end{respuesta}
 
