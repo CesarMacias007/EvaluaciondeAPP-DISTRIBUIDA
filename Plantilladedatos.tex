@@ -129,12 +129,12 @@
 		\toprule
         \textbf{Criterio del caso} & \textbf{Monolito modular} & \textbf{SOA (servicios)} & \textbf{Microservicios síncronos} & \textbf{Microservicios con cola de mensajes} \\
         \midrule
-        Portal saturado que bloquea el envío de lecturas & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        Pasarela de pagos que tarda hasta 25 s & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        Pérdida de señal de 15 a 60 min & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        Actualizar sin detener el sistema & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        Equipo de 3 desarrolladores & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        Costo de operación con 3 servidores & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+        Portal saturado que bloquea el envío de lecturas & No cambia: mismo proceso y BD que lecturas del 1 al 5. & Resuelve Parcial: aísla portal, pero el bus se satura. & No cambia: si el núcleo cae, las lecturas frenan. & Resuelve: absorbe picos de 18,000 Lectura/dia y consultas. \\
+        Pasarela de pagos que tarda hasta 25 s & No cambia: hilos ocupados siguen frenando plantillas. & Resuelve Parcial: separa cobro, pero el ESB añade espera. & Empeora: cadenas síncronas acumulan timeouts de 25 s. & Resuelve: cobro en worker vía cola sin trabar plantillas. \\
+        Pérdida de señal de 15 a 60 min & No cambia: sin cola local se pierden lotes en cortes. & No cambia: depende de enlace vivo con el servicio central. & No cambia: llamadas directas fallan en cortes de 60 min. & Resuelve: en cola y reintenta al volver la señal. \\
+        Actualizar sin detener el sistema & Empeora: bajar el bloque corta 1h y pierde 1 día & Resuelve parcial: despliegues por servicio, riesgo en ESB.  & Resuelve: actualiza módulos aislados sin tumbar todo. & Resuelve: despliegues progresivos sin cortar el flujo. \\
+        Equipo de 3 desarrolladores & Resuelve: 1 repo y stack Java conocido para 3 devs. & Empeora: contratos y ESB cargan demasiado a 3 devs. & Empeora: red, trazas y releases superan a 3 devs. & Empeora: colas, reintentos y bróker suban la carga. \\
+        Costo de operación con 3 servidores & Resuelve: entra en 3 nodos con BD y respaldo. & No cambia: el bus suele exigir memoria o nodos extra. & Empeora: réplicas y balanceo exprimen los 3 nodos. & Resuelve parcial: 3 nodos alcanzan compactando el bróker.\\
         \bottomrule
         \end{tabularx}
         \renewcommand{\arraystretch}{1}
@@ -142,7 +142,7 @@
     \end{respuesta}
 
     \begin{respuesta}[a.2 -- Decisión y opciones descartadas]
-        \textbf{Opción elegida (o combinación):} \guia{...}
+        \textbf{Opción elegida (o combinación):} Monolito modular en Java (núcleo de lecturas, plantillas y portal) combinado con cola de mensajes (rabbitMQ) para cobros en línea y SMS.
         \vspace{0.8cm}
 
         \textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} \guia{...}
