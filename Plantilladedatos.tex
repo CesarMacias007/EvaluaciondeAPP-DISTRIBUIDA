@@ -262,14 +262,14 @@
     \inciso{e}{1,25/10, Unidad I} Cuando un lecturista pierde la señal durante 60 minutos, el sistema queda dividido en dos partes que no se comunican. Decide qué debe priorizar el sistema en ese momento: \textbf{seguir registrando lecturas}, aunque la sede central vea datos desactualizados (disponibilidad), o \textbf{rechazar registros} hasta que vuelva la conexión (consistencia). Justifica tu decisión con el modelo CAP. Explica cómo se pondrían de acuerdo los datos cuando vuelva la conexión, por ejemplo qué pasa si la lectura del mismo medidor se registró dos veces.
 
     \begin{respuesta}[e -- Decisión según el modelo CAP]
-        \textbf{Mi sistema prioriza:} \guia{disponibilidad (AP) / consistencia (CP).}\\
-        \textbf{Justificación con el modelo CAP y los datos del caso:} \guia{...}
+        \textbf{Mi sistema prioriza:} Disponibilidad (AP).\\
+        \textbf{Justificación con el modelo CAP y los datos del caso:} Según el teorema CAP, cuando ocurre una partición de red (P) el sistema debe elegir entre consistencia (C) o disponibilidad (A). En AguaClara la señal rural se cae varias veces al día entre 15 y 60 minutos; si el sistema priorizara consistencia y rechazara registros sin conexión, los 12 lecturistas quedarían parados en campo y no alcanzarían a completar las 18\,000 lecturas diarias del 20 al 27. Por eso conviene priorizar disponibilidad: la tableta sigue guardando las lecturas en local y la sede central acepta consistencia eventual hasta que vuelva la señal.
         \vspace{1.0cm}
 
-        \textbf{Cómo se reconcilian los datos al volver la conexión:} \guia{...}
+        \textbf{Cómo se reconcilian los datos al volver la conexión:} Al recuperar señal, la tableta envía el lote pendiente hacia RabbitMQ y de ahí pasa al núcleo Java y a PostgreSQL. Cada lectura lleva el identificador del medidor, el periodo de facturación, el valor medido y la hora exacta de captura en la tableta. Al sincronizar, el servidor ordena los registros por fecha de captura; si llegan dos lecturas del mismo medidor en el mismo periodo (por ejemplo, una corrección), se conserva la más reciente o se marca para revisión antes de calcular la planilla, sin sobrescribir datos que ya fueron facturados.
         \vspace{1.0cm}
 
-        \textbf{Cómo evito que una lectura quede registrada dos veces:} \guia{...}
+        \textbf{Cómo evito que una lectura quede registrada dos veces:} Cada lectura generada en la tableta lleva un identificador único (UUID) o una clave única formada por \texttt{(medidor\_id, periodo, fecha\_hora\_captura)}. En PostgreSQL se define una restricción única sobre esa clave para que la ingesta sea idempotente: si por un corte de red la tableta reenvía el mismo registro dos veces, la base detecta el duplicado y lo descarta (respondiendo confirmación) en lugar de insertar una fila repetida.
         \vspace{0.8cm}
     \end{respuesta}
 
