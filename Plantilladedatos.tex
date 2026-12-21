@@ -210,16 +210,16 @@
     \inciso{c}{2,5/10} Para cada interacción decide si la comunicación será \textbf{síncrona} (REST o gRPC) o \textbf{asíncrona}. Si es asíncrona, indica si usarías una \textbf{cola de mensajes} (por ejemplo, RabbitMQ) o un \textbf{registro de eventos} (por ejemplo, Kafka). Explica qué pasa si el receptor está caído en ese momento y justifica cada decisión con un dato del caso.
 
     \begin{respuesta}[c.1 -- Síncrono o asíncrono en cada interacción]
-    {\small
-    \renewcommand{\arraystretch}{1.8}
-        \begin{tabularx}{\linewidth}{@{}L{3.1cm}L{1.9cm}L{2.1cm}L{2.6cm}Y@{}}
+    {\scriptsize
+    \renewcommand{\arraystretch}{1.5}
+        \begin{tabularx}{\linewidth}{@{}L{2.8cm}L{1.7cm}L{2.0cm}L{2.6cm}Y@{}}
 		\toprule
         \textbf{Interacción} & \textbf{Síncrona o asíncrona} & \textbf{Tecnología} & \textbf{Si el receptor está caído} & \textbf{Justificación con datos del caso} \\
         \midrule
-        1. Un lecturista envía una lectura desde su tableta & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        2. El portal solicita el cobro a la pasarela de pagos & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        3. Un ciudadano consulta su deuda & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-        4. Al confirmarse un pago, se envía el SMS y se actualiza la deuda & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+        1. Un lecturista envía una lectura desde su tableta & Asíncrona & Cola de mensajes (RabbitMQ) & La lectura se guarda en la tableta y se encola al volver la señal; si cae el núcleo Java, queda retenida en RabbitMQ. & En zonas rurales la señal cae entre 15 y 60 min y del 20 al 27 entran 18\,000 lecturas al día que no pueden perderse. \\
+        2. El portal solicita el cobro a la pasarela de pagos & Asíncrona & Cola de mensajes (RabbitMQ) & La solicitud queda pendiente en cola y el worker reintenta cuando la pasarela responda, sin bloquear el resto del sistema. & La pasarela externa tarda hasta 25 s en confirmar y antes congelaba el portal y detenía el cálculo de planillas. \\
+        3. Un ciudadano consulta su deuda & Síncrona & REST (HTTPS) & El portal devuelve datos de caché si están vigentes o un aviso temporal, sin afectar el registro de lecturas. & El ciudadano espera ver su deuda al instante, sobre todo del 1 al 5 cuando vencen las planillas y hay miles de consultas. \\
+        4. Al confirmarse un pago, se envía el SMS y se actualiza la deuda & Asíncrona & Cola de mensajes (RabbitMQ: exchange con 2 colas) & Si falla el proveedor de SMS o el núcleo, cada cola retiene su mensaje y reintenta por separado sin perder el pago. & El cobro ya tarda hasta 25 s y del 1 al 5 se concentran miles de pagos; separar SMS y actualización de deuda evita que un fallo externo trabe el cierre del cobro. \\
         \bottomrule
         \end{tabularx}
         \renewcommand{\arraystretch}{1}
@@ -227,9 +227,8 @@
     \end{respuesta}
 
     \begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
-        \textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes / registro de eventos / ambos.}\\
-        \textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):} \guia{...}
-        \vspace{1.2cm}
+        \textbf{Para las interacciones asíncronas elijo:} Cola de mensajes (RabbitMQ).\\
+        \textbf{Justificación:} En AguaClara las interacciones asíncronas son tareas puntuales con pocos consumidores: el núcleo Java para ingesta de lecturas y actualización de deuda, más dos workers para cobros y SMS. Cuando se confirma un pago, basta un \textit{exchange} (por ejemplo, \textit{fanout} o \textit{topic}) que enrute el mensaje a dos colas independientes —una para el worker de SMS y otra para el núcleo— sin necesidad de un registro de eventos. No hace falta releer eventos pasados desde un log como en Kafka porque el historial y la auditoría quedan en PostgreSQL, y el orden estricto global no es crítico (basta con controlar fechas y duplicados por medidor). Además, con 3 desarrolladores y 3 servidores, operar RabbitMQ consume menos memoria y tiempo de mantenimiento que un clúster de Kafka.
     \end{respuesta}
 
 % ---------------- Inciso d ----------------
