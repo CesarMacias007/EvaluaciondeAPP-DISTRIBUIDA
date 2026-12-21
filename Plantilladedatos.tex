@@ -142,33 +142,50 @@
     \end{respuesta}
 
     \begin{respuesta}[a.2 -- Decisión y opciones descartadas]
-        \textbf{Opción elegida (o combinación):} Monolito modular en Java (núcleo de lecturas, plantillas y portal) combinado con cola de mensajes (rabbitMQ) para cobros en línea y SMS.
-        \vspace{0.8cm}
+        \textbf{Opción elegida (o combinación):} Arquitectura híbrida: un núcleo modular en Java (cálculo de planillas, deuda y consolidación de lecturas), el portal ciudadano separado en su propia capa web con caché, y una cola de mensajes (RabbitMQ) para desacoplar la ingesta de lecturas de las tabletas, los cobros en línea y los SMS mediante workers.
 
-        \textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} \guia{...}
-        \vspace{1.6cm}
+        \textbf{Por qué descarto cada una de las otras opciones (con datos del caso):}
+        \begin{itemize}[leftmargin=*,itemsep=2pt]
+		\item \textbf{Monolito modular puro:} mantiene al portal y a las lecturas compitiendo por el mismo proceso del 1 al 5, y no evita que la pasarela de 25 s frene las planillas ni que una actualización de 1 hora haga perder otro día de lecturas.
+        \item \textbf{SOA:} añade la sobrecarga de un bus central y contratos pesados que 3 desarrolladores no pueden mantener bien, y tampoco resuelve por sí sola los cortes de señal de 15 a 60 min en zonas rurales.
+        \item \textbf{Microservicios síncronos:} con llamadas directas las demoras de 25 s de la pasarela y los picos de consultas del 1 al 5 propagan timeouts en cadena; además, operar varios servicios síncronos supera la capacidad de 3 devs y 3 servidores.
+        \item \textbf{Microservicios con cola de mensajes (puros):} separar las 5 funciones en servicios y bases independientes multiplica despliegues, monitoreo y consumo de memoria, lo que aprieta demasiado el presupuesto de 3 servidores y el tiempo de 3 desarrolladores.
+        \end{itemize}
 
-        \textbf{Qué pierdo al elegir esta opción:} \guia{...}
-        \vspace{0.8cm}
+        \textbf{Qué pierdo al elegir esta opción:} pierdo independencia total de despliegue dentro del núcleo (consolidación de lecturas y cálculo de planillas siguen juntos en un mismo artefacto Java) y sumo la tarea de administrar RabbitMQ y sus colas con un equipo de solo 3 desarrolladores.
     \end{respuesta}
 
 % ---------------- Inciso b ----------------
     \inciso{b}{1,5/10} Dibuja los componentes de la opción que elegiste y cómo se comunican. Distingue con líneas distintas la comunicación síncrona de la asíncrona, e indica qué funciones del caso separas y cuáles dejas juntas.
 
     \begin{respuesta}[b.1 -- Diagrama de componentes y comunicación]
-        \guia{Reemplace el esqueleto por su diagrama. Use líneas continuas para comunicación sincrónica y discontinuas para asíncrona.}
-
         \begin{center}
             \begin{tikzpicture}[
-                comp/.style={draw=uteqBlue, fill=uteqBlue!6, rounded corners=2pt, minimum width=3cm, minimum height=0.9cm, align=center, font=\small},
+                node distance=1.1cm and 1.2cm,
+                comp/.style={draw=uteqBlue, fill=uteqBlue!6, rounded corners=2pt, minimum width=2.9cm, minimum height=0.85cm, align=center, font=\scriptsize},
+                broker/.style={draw=uteqTeal, fill=uteqTeal!10, rounded corners=2pt, minimum width=2.9cm, minimum height=0.85cm, align=center, font=\scriptsize\bfseries},
+                db/.style={draw=uteqBlue, fill=uteqBlue!12, cylinder, shape border rotate=90, aspect=0.25, minimum width=2.2cm, minimum height=0.95cm, align=center, font=\scriptsize},
+                ext/.style={draw=gray, fill=gray!10, rounded corners=2pt, minimum width=2.6cm, minimum height=0.75cm, align=center, font=\scriptsize},
                 sinc/.style={-{Stealth}, thick, uteqBlue},
                 asinc/.style={-{Stealth}, thick, dashed, uteqTeal}
             ]
-                \node[comp] (c1) {Componente 1};
-                \node[comp, right=1.6cm of c1] (c2) {Componente 2};
-                \node[comp, below=1.2cm of c1] (c3) {Componente 3};
-                \draw[sinc] (c1) -- node[above, font=\scriptsize]{protocolo} (c2);
-                \draw[asinc] (c1) -- node[left, font=\scriptsize]{evento} (c3);
+
+                \node[comp] (portal) {Portal Ciudadano\\(Capa Web + Caché)};
+                \node[comp, right=2.4cm of portal] (tabletas) {Tabletas\\(12 lecturistas)};
+                \node[comp, below=1.2cm of portal] (core) {Núcleo Java\\(Planillas y Deuda)};
+                \node[broker, below=1.2cm of tabletas] (mq) {Cola de Mensajes\\(RabbitMQ)};
+                \node[db, below=1.2cm of core] (pg) {PostgreSQL};
+                \node[comp, below=1.2cm of mq] (workers) {Workers\\(Cobros / SMS)};
+                \node[ext, right=1.1cm of workers] (ext) {Pasarela (25 s)\\y Prov. SMS};
+                \draw[sinc] (portal) -- node[left, font=\tiny]{REST (consulta)} (core);
+                \draw[sinc] (core) -- node[left, font=\tiny]{JDBC} (pg);
+                \draw[sinc] (workers) -- node[above, font=\tiny]{HTTPS} (ext);
+                \draw[asinc] (tabletas) -- node[right, font=\tiny]{lotes lecturas} (mq);
+                \draw[asinc] (portal.south east) -- node[above, sloped, font=\tiny]{solicitud pago} (mq.north west);
+                \draw[asinc] (mq) -- node[above, font=\tiny]{ingesta / estado} (core);
+                \draw[asinc] (mq) -- node[right, font=\tiny]{tareas cobro/SMS} (workers);
+                \draw[sinc] (-1.4,-5.1) -- (-0.5,-5.1) node[right, font=\tiny, color=black]{Comunicación síncrona};
+                \draw[asinc] (2.6,-5.1) -- (3.5,-5.1) node[right, font=\tiny, color=black]{Comunicación asíncrona};
             \end{tikzpicture}
         \end{center}
     \end{respuesta}
@@ -179,11 +196,11 @@
 		\toprule
         \textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\
         \midrule
-        Registro de lecturas & \guia{...} & \guia{...} \\
-        Cálculo de planillas & \guia{...} & \guia{...} \\
-        Cobro en línea & \guia{...} & \guia{...} \\
-        Notificaciones por SMS & \guia{...} & \guia{...} \\
-        Portal ciudadano & \guia{...} & \guia{...} \\
+        Registro de lecturas & Separada & Entra por la cola RabbitMQ hacia el núcleo Java; así las 18,000 lecturas diarias y los reintentos tras cortes de 15 a 60 min no se bloquean. \\
+        Cálculo de planillas & Junta & Queda dentro del núcleo Java junto a la gestión de deuda, porque lee directo las lecturas consolidadas en PostgreSQL y evita mas servicios para 3 devs. \\
+        Cobro en línea & Separada & Sale a un worker asíncrono vía RabbitMQ para que los 25 s de la pasarela externa no congelen el portal ni frenen el cálculo de planillas. \\
+        Notificaciones por SMS & Separada & Queda en un worker asíncrono consumiendo de la cola; si el proveedor de SMS cae o tarda, no afecta ni al cobro ni al núcleo. \\
+        Portal ciudadano & Separada & Corre en su propia capa web con caché de consultas para absorber los miles de accesos del 1 al 5 sin tumbar el envío de lecturas.  \\
         \bottomrule
         \end{tabularx}
         \renewcommand{\arraystretch}{1}
