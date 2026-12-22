@@ -46,3 +46,21 @@ pdflatex -interaction=nonstopmode Plantilladedatos.tex
 
 ### Salida esperada
 - `Plantilladedatos.pdf`
+
+---
+
+## Archivo de carátula para entrega en SGA (`entrega.tex`)
+
+> **Nota:** Este cambio corresponde únicamente a la creación del archivo de carátula (`entrega.tex` / `entrega.pdf`) para subir la entrega de la tarea al SGA, sin modificar las respuestas del examen en `Plantilladedatos.tex`.
+
+### Archivo
+- `entrega.tex` (requiere la imagen `logo_uteq.png` en la raíz del repositorio)
+
+### Orden de comandos para compilar la carátula
+```bash
+pdflatex -interaction=nonstopmode entrega.tex
+pdflatex -interaction=nonstopmode entrega.tex
+```
+
+### Salida esperada
+- `entrega.pdf`
